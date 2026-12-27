@@ -2,13 +2,14 @@
 
 import hashlib
 import json
+import warnings
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from actmatch import AnchorMap, Recording, Refused, load
+from actmatch import AnchorMap, Recording, Refused, RoundedCommandWarning, load
 from actmatch.cli import main
 from actmatch.demo import csv_text, example
 
@@ -41,6 +42,11 @@ def log(seed=50, *, fault="", period=0.02, names=None):
             y[:, 6] = np.roll(y[:, 6], 2)
         if fault == "copy":
             y[1:, 0] = -u[:-1, 1]
+        if i == 4 and fault in ("float32", "decimal", "tracking"):
+            cmd = u[:-1, 1]
+            y[1:, 0] = -(cmd.astype(np.float32) if fault == "float32" else cmd.round(3))
+            if fault == "tracking":
+                y[-1, 0] += 1e-7
         if fault == "inactive":
             u[:, 0] = 0
         if fault == "duplicate" or (fault == "duplicate_last" and i == 4):
@@ -133,6 +139,35 @@ def test_refuse_conflicts_including_last_episode(fault):
 def test_shifted_copy_reversed_or_units_is_not_feedback():
     with pytest.raises(Refused, match="command copy"):
         plan(log(fault="copy"))
+
+
+@pytest.mark.parametrize(("fault", "operation"), [("float32", "float32"), ("decimal", "3 decimal")])
+def test_rounded_command_warns_without_changing_projection(fault, operation):
+    data = log(fault=fault)
+    message = rf"A1 state\[0\].*{operation}.*lag 1.*118 aligned rows.*run-4"
+    with pytest.warns(RoundedCommandWarning, match=message):
+        plan(data)
+    recipe = plan(log())
+    with pytest.warns(RoundedCommandWarning, match=message):
+        batch = recipe.apply(data)
+    np.testing.assert_array_equal(batch.anchors[-119:, 1], -data.episodes[-1].state[:, 0])
+
+
+def test_rounded_command_cli_keeps_exporting(tmp_path):
+    src = tmp_path / "input.csv"
+    src.write_text(csv_text(log(fault="decimal")))
+    recipe, batch = tmp_path / "anchors.json", tmp_path / "train.npz"
+    with pytest.warns(RoundedCommandWarning):
+        assert main(["map", str(src), "--angular", "--absolute", "3", "--out", str(recipe)]) == 0
+    with pytest.warns(RoundedCommandWarning):
+        assert main(["apply", str(src), "--map", str(recipe), "--out", str(batch)]) == 0
+    assert batch.is_file()
+
+
+def test_close_tracking_is_not_a_rounded_command():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RoundedCommandWarning)
+        plan(log()).apply(log(fault="tracking"))
 
 
 def test_absolute_requires_explicit_choice_and_supported_units():

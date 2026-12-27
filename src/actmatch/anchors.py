@@ -7,6 +7,7 @@ import json
 import math
 import os
 import tempfile
+import warnings
 from collections.abc import Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -24,6 +25,10 @@ MAX_TARGET_BYTES = 512 * 1024**2
 
 class Refused(ValueError):
     """The observed evidence does not support exporting this layout."""
+
+
+class RoundedCommandWarning(UserWarning):
+    """A state exactly matches a reduced-precision command across an episode."""
 
 
 @contextmanager
@@ -88,6 +93,25 @@ def _multiplier(gain: float, angular: bool) -> float:
     raise Refused("unsupported gain. Check units and use angular mode only for degrees/radians")
 
 
+def _rounded_command(commanded: np.ndarray, observed: np.ndarray) -> str | None:
+    """Look for reproducible formatting operations, not small tracking errors."""
+    if len(commanded) < 32 or np.count_nonzero(commanded != observed) < 16:
+        return None
+
+    # Compare in command units. A small residual alone is normal for a good servo.
+    def matches(candidate: np.ndarray) -> bool:
+        return np.array_equal(candidate, observed) and np.unique(observed).size >= 16
+
+    if np.max(np.abs(commanded)) <= np.finfo(np.float32).max:
+        if matches(commanded.astype(np.float32).astype(np.float64)):
+            return "float32"
+    for digits in range(1, 7):
+        rounded = np.round(commanded, digits)
+        if matches(rounded):
+            return f"rounded to {digits} decimal places"
+    return None
+
+
 def _link(m: dict, angular: bool, data: Recording) -> _Axis:
     reasons = m["unresolved"] + m["flags"]
     if reasons:
@@ -104,12 +128,21 @@ def _link(m: dict, angular: bool, data: Recording) -> _Axis:
             raise Refused(f"unexpected scale in episode {e['episode']!r}")
     # A logged command can masquerade as telemetry after a converter flips
     # its sign or changes units. Require independent evidence in every episode.
+    warning = None
+    k = m["lag"]
     for episode in data.episodes:
-        k = m["lag"]
         observed = episode.state[k:, m["state"]] * scale
         commanded = episode.action[: len(episode) - k, m["action"]]
         if np.allclose(commanded, observed, rtol=1e-12, atol=1e-12):
             raise Refused(f"aligned command copy in episode {episode.label!r}")
+        if warning is None and (operation := _rounded_command(commanded, observed)):
+            warning = (
+                f"A{m['action']} state[{m['state']}] matches the command ({operation}) "
+                f"at lag {k} in all {len(commanded)} aligned rows of episode {episode.label!r}. "
+                "Check whether the recorder logged commands as feedback."
+            )
+    if warning is not None:
+        warnings.warn(warning, RoundedCommandWarning, stacklevel=3)
     return _Axis(
         m["state"],
         scale,

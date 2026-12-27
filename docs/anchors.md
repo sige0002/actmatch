@@ -95,6 +95,27 @@ torch.testing.assert_close(to_absolute_actions(relative, current, mask), actions
 
 This round trip verifies arithmetic. Check the chosen columns independently. A wrong base cancels if used on both sides. The [integration experiment](training-evaluation.md) compares to the original, unshuffled position table. Recompute statistics for the new targets using your training split. A model trained on incompatible targets may require retraining.
 
+## When a state matches a rounded command
+
+A recorder may write a delayed command into a feedback field after reducing its precision. Check the source of the field before training if `map` or `apply` prints a `RoundedCommandWarning` like this one.
+
+```text
+A0 state[0] matches the command (rounded to 3 decimal places) at lag 5 in all 1095 aligned rows of episode '49'. Check whether the recorder logged commands as feedback.
+```
+
+The warning identifies the first matching episode per relative axis. After applying the proposed sign and unit conversion, **every** aligned state must equal the command cast to float32 or rounded with NumPy to the same 1–6 decimal places. The test requires at least 32 aligned rows, 16 distinct projected values and 16 rows changed by rounding. A partial copy, another quantizer or additional conversion noise can escape detection. A simulator can intentionally produce the same values.
+
+The warning leaves the export and exit status unchanged under default warning settings. Exact copies still block export. To stop a Python pipeline on a rounded match, use the same warning filter around `AnchorMap.fit` or `apply`.
+
+```python
+import warnings
+from actmatch import RoundedCommandWarning
+
+with warnings.catch_warnings():
+    warnings.simplefilter("error", RoundedCommandWarning)
+    batch = reviewed.apply(recording, horizon=16)
+```
+
 ## When export stops
 
 1. The complete recording passes through the [normal scan](method.md). Skipped short episodes and time gaps block the entire export.

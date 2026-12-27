@@ -43,7 +43,7 @@ with np.load("train.npz", allow_pickle=False) as data:
     absolute_actions = targets + anchors[:, None, :]
 ```
 
-The second command also accepts another recording with the same layout. Ambiguous links, conflicting names, changed signs and other failed checks block export with exit code 3. No chunk crosses an episode. The NPZ is a numerical companion to your dataset. Keep images, observations and source files in place. [Python API, LeRobot integration and refusal rules](docs/anchors.md)
+The second command also accepts another recording with the same layout. Ambiguous links, conflicting names, changed signs and other failed checks block export with exit code 3. If you see a [rounded command warning](docs/anchors.md#when-a-state-matches-a-rounded-command), verify the feedback source before training. The warning alone allows export. No chunk crosses an episode. The NPZ is a numerical companion to your dataset. Keep images, observations and source files in place. [Python API, LeRobot integration and refusal rules](docs/anchors.md)
 
 ## Diagnose a converter regression
 
