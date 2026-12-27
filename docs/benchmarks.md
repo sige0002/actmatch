@@ -1,5 +1,7 @@
 # What does ActMatch add?
 
+For end-to-end label checks using the LeRobot processors, see [the five-task training comparison](training-evaluation.md).
+
 **The practical gain is finding and checking the layout when the observation is wider than the command.** A user with a documented, correctly projected observation and known candidates may already have all they need.
 
 [ActionABI](https://github.com/Archerkattri/actionabi) scores a supplied set of contracts, retains equivalence sets and supports converter workflows. [LeRobot Doctor](https://github.com/jashshah999/lerobot-doctor) offers broader dataset and video diagnostics. [Forge](https://github.com/arpitg1304/forge) covers curation and conversion. Only ActionABI's CPU CLI was run in the external comparison below.

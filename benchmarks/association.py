@@ -97,23 +97,24 @@ def normalized(x):
     return np.divide(centered, length, where=length > 1e-8, out=np.zeros_like(centered))
 
 
-def pearson(data, weight):
+def pearson(data, weight, *, radius=LAG, every_episode=False):
     scores = []
     for e in data.episodes:
-        action = e.action[LAG + 1 : -LAG]
+        action = e.action[radius + 1 : len(e) - radius]
         n = len(action)
         change = normalized(action[5:] - action[:-5])
         states = np.column_stack([e.state[1:], np.diff(e.state, axis=0)])
         curve = []
-        for k in range(2 * LAG + 1):
+        for k in range(2 * radius + 1):
             sample = states[k : k + n]
             base = normalized(action).T @ normalized(sample)
             diff = change.T @ normalized(sample[5:] - sample[:-5])
             cue = (1 - weight) * base + weight * diff
             curve.append(cue.reshape(action.shape[1], 2, -1).transpose(0, 2, 1))
         scores.append(np.stack(curve, axis=-1))
-    fit = np.median(scores[:7], axis=0)
-    test = np.median(scores[7:], axis=0)
+    split = len(scores) * 7 // 10
+    fit = np.median(scores[:split], axis=0)
+    test = np.median(scores[split:], axis=0)
     matrix = np.max(np.abs(fit), axis=(2, 3))
     rows, cols = linear_sum_assignment(matrix, maximize=True)
     options = []
@@ -121,7 +122,7 @@ def pearson(data, weight):
         mode, lag = np.unravel_index(np.argmax(abs(fit[i, j])), fit[i, j].shape)
         sign = int(np.sign(fit[i, j, mode, lag]))
         margin, score = 1.0, 1.0
-        for tar in [fit, test]:
+        for tar in [fit, test, *(scores if every_episode else [])]:
             alt = np.abs(tar[i])
             alt[j, mode] = 0
             already = np.abs(tar[:, j])

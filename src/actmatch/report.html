@@ -106,6 +106,18 @@ svg text{font-family:var(--mono);fill:#54696a}
 details summary{cursor:pointer;font-weight:640}
 details[open] summary{margin-bottom:15px}
 footer{padding:4px 0 24px;color:var(--muted);font:12px var(--mono)}
+#training{margin:0 0 16px;padding-block:17px}
+#training .tilehead{margin-bottom:10px}
+.anchorbar{display:flex;align-items:center;flex-wrap:wrap;gap:13px}
+.anchorbar input{width:min(260px,46vw);accent-color:var(--green)}
+#exampleLabel{overflow-wrap:anywhere}
+.equation{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.equation>div{background:#eff3f1;border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}
+.equation strong{display:block;font:540 22px var(--mono);letter-spacing:-.7px}
+.equation small{font:12px var(--mono);line-height:1.45}
+.equation .result{background:#0a6256;color:#fff}
+.equation .prefix{background:#fdf1e9;color:#874121}
+@media(max-width:720px){.equation{grid-template-columns:1fr 1fr}.equation strong{font-size:17px}.equation>div{padding:8px}}
 @media(max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}.summary{gap:15px}.counts{gap:18px}.counts>div:first-child{padding-left:0;border:0}.tools span{display:none}.details{grid-template-columns:1fr;gap:14px}.plotWrap{max-width:690px;margin:auto}}
 @media(max-width:620px){.wrap{width:94vw}.brand{gap:6px;font-size:18px}.filename{font-size:11px;margin:0 0 0 3px;padding-left:8px;max-width:30vw}.tools a{font-size:12px;padding:5px 8px}.summary{padding:20px 4px}.counts strong{font-size:19px}.counts>div{padding-left:12px}.counts small{font-size:12px}.counts{gap:12px}article,.box{padding:16px 13px}.meters{grid-template-columns:1fr 1fr}.finding{grid-template-columns:1fr 1fr;gap:5px}.finding .arrow{display:none}.grid.row{min-height:39px}.aname{position:sticky;left:0;background:#f8fbfa;height:34px}.grid.row[aria-pressed=true] .aname{background:inherit}.plot-label .small{font-size:11px}.details{gap:12px}.cell{height:31px}.tilehead{gap:9px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
@@ -120,6 +132,14 @@ footer{padding:4px 0 24px;color:var(--muted);font:12px var(--mono)}
 <section class="summary">
 <div><span class="eyebrow" id="status"></span><h1 id="headline"></h1><p class="subline" id="byline"></p></div>
 <div class="counts" id="counts"></div>
+</section>
+<section class="box" id="training" hidden>
+<div class="tilehead"><div><h2>Relative target preview</h2><p id="exampleLabel"></p></div>
+<div class="anchorbar"><select id="targetAxis" aria-label="Action to preview"></select>
+<label class="small mono" for="step">Step <b id="stepId"></b></label>
+<input id="step" type="range" min="0" value="0" aria-label="Step in the example chunk"></div></div>
+<div class="equation" id="formula" aria-live="polite"></div>
+<p class="subline" id="formulaNote"></p>
 </section>
 <div class="layout">
 <article>
@@ -158,7 +178,7 @@ footer{padding:4px 0 24px;color:var(--muted);font:12px var(--mono)}
 <script type="application/json" id="payload">/*ACTMATCH_DATA*/</script>
 <script>
 "use strict";
-const {report:r,traces}=JSON.parse(document.getElementById("payload").textContent);
+const {report:r,traces,training}=JSON.parse(document.getElementById("payload").textContent);
 const el=id=>document.getElementById(id);
 const put=(id,text)=>{el(id).textContent=text};
 const node=(type,text,cls)=>{const v=document.createElement(type);if(cls)v.className=cls;if(text!==null)v.textContent=text;return v};
@@ -179,13 +199,38 @@ axs.forEach((m,i)=>m.episodes.forEach((row,e)=>{for(const code of row.flags)even
 events.sort((a,b)=>a.e-b.e||a.i-b.i);
 const badEps=new Set(events.map(ev=>ev.e)), unknown=axs.filter(m=>m.state===null).length;
 let selected=events[0]?.i??Math.max(0,axs.findIndex(m=>m.unresolved.length||m.flags.length)), episode=events[0]?.e??r.fit.length, limit=12;
+if(training){
+ const preferred=training.axes.findIndex((a,i)=>a.state!==null&&(a.state!==i||a.multiplier!==1));
+ selected=preferred>=0?preferred:training.axes.findIndex(a=>a.state!==null);
+ el("training").hidden=false;
+ put("exampleLabel","Episode "+training.episode+" · first "+training.actions.length+" rows · anchor fixed at row 0");
+ el("step").max=training.actions.length-1;
+ el("step").oninput=()=>previewTarget();
+ r.action_names.forEach((name,i)=>el("targetAxis").add(new Option("A"+i+" · "+name,i)));
+ el("targetAxis").onchange=()=>{selected=Number(el("targetAxis").value);render()};
+}
+function previewTarget(){
+ if(!training)return;
+ const t=Number(el("step").value),cmd=training.actions[t][selected],a=training.axes[selected];
+ el("targetAxis").value=selected;
+ put("stepId",t);
+ const out=el("formula");out.replaceChildren();
+ const absolute=a.state===null;
+ const coeff=absolute?"Absolute":num(a.multiplier,6)+" × S"+a.state+"[0]";
+ const value=absolute?cmd:a.prefix===null?null:cmd-a.prefix;
+ for(const [label,x,cls] of [["Command A"+selected+"["+t+"]",cmd,""],[coeff,a.anchor,""],[absolute?"Absolute target":"Command − anchor",cmd-a.anchor,"result"],["Raw prefix target",value,value===null||Math.abs(value-(cmd-a.anchor))>1e-9?"prefix":""]]){
+  const cell=node("div",null,cls);cell.append(node("small",label),node("strong",num(x,7)));out.append(cell)
+ }
+ put("formulaNote",absolute?"This action stays absolute at every step. Its anchor is zero.":"The raw prefix uses S"+selected+"[0] directly. Confirm the proposed column, sign and units before training. Alignment lag never shifts the anchor.");
+}
 const noun=r.split==="blocks"?"block":"episode", plural=(n,word)=>n+" "+word+(n===1?"":"s");
 put("source",r.source);
 put("status",r.status==="consistent"?"Consistent in this log":r.status==="unresolved"?"Unresolved channels":"Review suggested");
 if(r.status!=="consistent")el("status").classList.add("issue");
 put("headline",badEps.size?"Review "+plural(badEps.size,noun)+" with unusual signals":unknown?plural(unknown,"action")+" need"+(unknown===1?"s":"")+" stronger evidence":"Mapped "+plural(axs.length,"action")+" to state channels");
 put("byline",(r.episode_limit?"First "+r.episode_limit+" episodes max · ":"")+r.rows.toLocaleString("en-US")+" rows · "+plural(eps.length,noun)+" · "+(r.median_period_s===null?"No time column":num(r.median_period_s*1000)+" ms median period")+" · ±"+r.max_lag+" samples");
-el("download").href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:"application/json"}));
+if(training){put("download","Save map ↓"); el("download").download="anchors.json"}
+el("download").href=URL.createObjectURL(new Blob([training?.recipe??JSON.stringify(r,null,2)],{type:"application/json"}));
 [[axs.length,"Actions"],[r.state_names.length,"States"],[(axs.length-unknown)+" / "+axs.length,"Resolved"]].forEach(([n,k])=>{
  const div=node("div");div.append(node("strong",n),node("small",k));el("counts").append(div)
 });
@@ -289,6 +334,7 @@ function lagPlot(m){
  })
 }
 function render(){
+ previewTarget();
  const m=axs[selected],e=m.episodes[episode];
  buttons.forEach((btn,i)=>btn.setAttribute("aria-pressed",i===selected));
  items.forEach((btn,k)=>btn.setAttribute("aria-pressed",k===episode));el("choose").value=episode;

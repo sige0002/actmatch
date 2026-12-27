@@ -15,20 +15,26 @@ def _json(value) -> str:
     return json.dumps(value, allow_nan=False, ensure_ascii=True, separators=(",", ":"))
 
 
-def render(audit: Audit) -> str:
+def render(audit: Audit, *, training: dict | None = None) -> str:
     # Keep arbitrary labels inert even in the HTML parser's raw-text state.
-    data = _json({"report": audit.report, "traces": audit.traces})
+    data = _json({"report": audit.report, "traces": audit.traces, "training": training})
     data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     template = files("actmatch").joinpath("report.html").read_text(encoding="utf-8")
     return template.replace("/*ACTMATCH_DATA*/", data)
 
 
 def write(
-    audit: Audit, folder: Path, *, overwrite: bool, html: bool, demo_csv: str | None = None
+    audit: Audit,
+    folder: Path,
+    *,
+    overwrite: bool,
+    html: bool,
+    demo_csv: str | None = None,
+    training: dict | None = None,
 ) -> None:
     outputs = {"report.json": json.dumps(audit.report, indent=2, allow_nan=False) + "\n"}
     if html:
-        outputs["report.html"] = render(audit)
+        outputs["report.html"] = render(audit, training=training)
     if demo_csv is not None:
         outputs["two-arms.csv"] = demo_csv
     if not html and (folder / "report.html").exists():

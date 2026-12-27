@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "actmatch"
-version = "0.1.0"
-description = "Find which robot action tracks which state channel, and which episodes disagree."
+version = "0.2.0"
+description = "Recover robot action-state layouts and build checked relative action chunks."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

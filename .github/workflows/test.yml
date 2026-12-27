@@ -36,3 +36,6 @@ jobs:
           .venv-smoke/bin/actmatch scan demo/two-arms.csv --out checked --strict || status=$?
           test "$status" -eq 3
           cmp demo/report.json checked/report.json
+          .venv-smoke/bin/actmatch demo --training --out train-demo
+          .venv-smoke/bin/actmatch apply train-demo/two-arms.csv --map train-demo/anchors.json --horizon 16 --out batch.npz
+          .venv-smoke/bin/python -c 'import numpy as np; x=np.load("batch.npz"); assert x["targets"].shape==(2940,16,6)'

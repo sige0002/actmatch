@@ -1,5 +1,7 @@
 # Inputs and reports
 
+For reviewed state projections and relative target export, see [the training guide](anchors.md).
+
 ## Install
 
 Run the commands in a local checkout. The base install, `python -m pip install .`, includes CSV and NumPy support. Add `python -m pip install '.[parquet,hdf5]'` to read both optional formats. The scanner requires aligned rows. It can estimate a sample offset between streams that already share a row clock.

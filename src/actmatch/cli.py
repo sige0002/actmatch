@@ -8,6 +8,7 @@ import sys
 from importlib.metadata import version
 from pathlib import Path
 
+from .anchors import AnchorMap, Refused
 from .audit import scan
 from .data import load
 from .demo import csv_text, example
@@ -26,19 +27,40 @@ def _arguments() -> argparse.ArgumentParser:
         p.add_argument("--out", type=Path, default=Path("actmatch-report"), help="Report directory")
         p.add_argument("--overwrite", action="store_true", help="Replace existing report files")
         p.add_argument("--json-only", action="store_true", help="Skip HTML and sampled plots")
-    run.add_argument("source", type=Path, help="Local input file or directory")
-    run.add_argument(
-        "--max-lag", type=int, default=8, help="Search ± this many samples (default 8)"
+    demo.add_argument(
+        "--training", action="store_true", help="Use clean data and build a map and training chunks"
     )
-    run.add_argument("--action-key", default="action", help="Vector column for Parquet")
-    run.add_argument(
-        "--state-key",
-        action="append",
-        help="Parquet vector key, repeat to stack (default observation.state)",
+    propose = sub.add_parser("map", help="Propose a signed state projection for relative actions")
+    propose.add_argument(
+        "--absolute", metavar="I,J", help="Keep these zero-based action indices absolute, e.g. 6,13"
     )
-    run.add_argument(
-        "--interleave", action="store_true", help="Interleave equal-width state keys by joint"
+    propose.add_argument(
+        "--angular", action="store_true", help="Also test exact degree/radian factors"
     )
+    propose.add_argument(
+        "--review", type=Path, help="New HTML file with an interactive target example"
+    )
+    propose.add_argument("--out", type=Path, default=Path("anchors.json"), help="New JSON file")
+    apply = sub.add_parser("apply", help="Recheck a reviewed map and write training chunks")
+    apply.add_argument("source", type=Path, help="Local input file or directory")
+    apply.add_argument("--map", required=True, type=Path, help="Reviewed anchors.json")
+    apply.add_argument("--out", type=Path, default=Path("train.npz"), help="New NPZ file")
+    apply.add_argument("--horizon", type=int, default=1, help="Rows in each full chunk (default 1)")
+    apply.add_argument("--stride", type=int, default=1, help="Distance between chunk starts")
+    for p in (run, propose):
+        p.add_argument("source", type=Path, help="Local input file or directory")
+        p.add_argument(
+            "--max-lag", type=int, default=8, help="Search ± this many samples (default 8)"
+        )
+        p.add_argument("--action-key", default="action", help="Vector column for Parquet")
+        p.add_argument(
+            "--state-key",
+            action="append",
+            help="Parquet vector key, repeat to stack (default observation.state)",
+        )
+        p.add_argument(
+            "--interleave", action="store_true", help="Interleave equal-width state keys by joint"
+        )
     run.add_argument(
         "--max-episodes", type=int, help="Inspect the first N complete episodes in file order"
     )
@@ -90,14 +112,66 @@ def _print(report: dict) -> None:
         print(f"+ {len(by_episode) - 8} more findings in report.json")
 
 
+def _projection(plan: AnchorMap, path: Path) -> None:
+    print("Review before training. Check the position convention, signs and units.")
+    for i, axis in enumerate(plan.axes):
+        rule = (
+            "absolute (unchanged)"
+            if axis is None
+            else f"subtract {axis.multiplier:+.10g} × state[{axis.state}] at the chunk start"
+        )
+        print(f"A{i}  {rule}")
+    print("Map       ", path)
+
+
+def _training(plan: AnchorMap, source, path: Path, horizon: int, stride: int) -> None:
+    batch = plan.apply(source, horizon=horizon, stride=stride)
+    batch.write(path)
+    print(f"Training    {path}    targets {batch.targets.shape}    anchors {batch.anchors.shape}")
+
+
+def _map_command(args) -> None:
+    if args.out.exists() or args.out.is_symlink():
+        raise ValueError(f"Choose a new --out path. {args.out} already exists")
+    if args.mode == "apply":
+        _training(AnchorMap.read(args.map), args.source, args.out, args.horizon, args.stride)
+        return
+    if args.review is not None and args.review.resolve() == args.out.resolve():
+        raise ValueError("Choose distinct paths for --review and --out")
+    absolute = [] if args.absolute is None else [int(i) for i in args.absolute.split(",")]
+    plan = AnchorMap.fit(
+        args.source,
+        absolute=absolute,
+        angular=args.angular,
+        max_lag=args.max_lag,
+        state_key=args.state_key or "observation.state",
+        action_key=args.action_key,
+        interleave=args.interleave,
+        review=args.review,
+    )
+    if args.review:
+        print("Preview   ", args.review)
+    plan.write(args.out)
+    _projection(plan, args.out)
+
+
 def main(argv=None) -> int:
     args = _arguments().parse_args(argv)
     csv_data = None
+    preview = None
     try:
+        if args.mode in ("map", "apply"):
+            _map_command(args)
+            return 0
         if args.mode == "demo":
-            demo = example()
+            if args.training and (args.overwrite or args.out.exists()):
+                raise ValueError("The training demo needs a new directory without --overwrite")
+            demo = example(clean=args.training)
             result = scan(demo, preview=not args.json_only)
             csv_data = csv_text(demo)
+            if args.training:
+                plan = AnchorMap.fit(demo, absolute=(2, 5), angular=True)
+                preview = plan._preview(demo)
         else:
             if args.against and args.against.resolve() == (args.out / "report.json").resolve():
                 raise ValueError("Use a separate output folder to preserve the reference")
@@ -124,8 +198,21 @@ def main(argv=None) -> int:
                 preview=not args.json_only,
             )
         write(
-            result, args.out, overwrite=args.overwrite, html=not args.json_only, demo_csv=csv_data
+            result,
+            args.out,
+            overwrite=args.overwrite,
+            html=not args.json_only,
+            demo_csv=csv_data,
+            training=preview,
         )
+        if args.mode == "demo" and args.training:
+            source = args.out / "two-arms.csv"
+            plan.write(args.out / "anchors.json")
+            _projection(plan, args.out / "anchors.json")
+            _training(plan, source, args.out / "train.npz", 16, 1)
+    except Refused as exc:
+        print(f"actmatch: refused export. {exc}", file=sys.stderr)
+        return 3
     except (ValueError, TypeError, OSError, csv.Error, OverflowError) as exc:
         print(f"actmatch: {exc}", file=sys.stderr)
         return 2

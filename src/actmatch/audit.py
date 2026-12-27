@@ -64,12 +64,15 @@ def _lag_set(curve: np.ndarray, sign: int, k: int) -> list[int]:
     return (np.flatnonzero(aligned >= max(aligned) - LAG_TIE) - k).tolist()
 
 
-def _competing(m: np.ndarray, i: int, j: int, mode: int) -> float:
+def _competing(m: np.ndarray, i: int, j: int, mode: int | None) -> float:
     # An action tied to two states, or two actions tied to one state, is
     # undecidable even if a global one-to-one assignment happens to fit.
-    row = abs(m[i]).copy()
-    row[j, mode] = 0
-    col = abs(m[:, j]).copy()
+    row = np.nan_to_num(abs(m[i]), copy=False)
+    if mode is None:
+        row[j] = 0
+    else:
+        row[j, mode] = 0
+    col = np.nan_to_num(abs(m[:, j]), copy=False)
     col[i] = 0
     return float(max(row.max(), col.max()))
 
@@ -90,7 +93,8 @@ def _episode(
     d: Design, r: Ranking, row: int, link: Link, fit: LinearFit, lag_set: list[int]
 ) -> dict:
     e = d.episodes[row]
-    scores = np.nan_to_num(r.episodes[row, link.action])
+    evidence = r.episodes[row]
+    scores = np.nan_to_num(evidence[link.action])
     js, mode, pos = _peak(scores)
     local_score = float(scores[js, mode, pos])
     locked = float(scores[link.state, link.kind, link.lag + d.radius])
@@ -145,6 +149,7 @@ def _episode(
         "episode": e.label,
         "split": "fit" if row < d.train_n else "test",
         "score": locked,
+        "index_margin": abs(locked) - _competing(evidence, link.action, link.state, None),
         "nrmse": normalized,
         "gain": local.gain if local is not None else None,
         "local": {

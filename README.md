@@ -1,16 +1,53 @@
 # ActMatch
 
-**Which state column goes with `action[3]`? Did it change halfway through collection?**
+**Build relative action chunks when the state columns are in the wrong order.**
 
-Give ActMatch a LeRobot folder, CSV or ALOHA HDF5 file. It finds the observation that best matches each action and the episodes where the layout changes. Check a new dataset or converter before training an imitation policy.
+Give ActMatch a LeRobot folder, CSV or ALOHA HDF5 file. It finds which state column tracks each action, shows the signed calculation, then checks the recording again before writing training targets. You can keep grippers absolute and leave extra sensors in the original observation.
 
-On a [real ALOHA coffee log](docs/benchmarks.md) with 14 actions and 28 interleaved signals, ActMatch found all 14 expected positions. It localized 30 of 30 planted changes in held-out episodes. A tuned correlation baseline scored higher on [synthetic assignment accuracy](docs/benchmarks.md#synthetic-assignment-ablation).
+Why check the columns? **A wrong target can pass a round trip.** Subtract a torque reading from a joint command, then add it back. You recover the command perfectly.
 
-## See a left/right swap in one command
+We tested the installed LeRobot 0.7.1 helpers on ALOHA recordings with positions and efforts deliberately interleaved. Raw prefix subtraction disagreed with the manually selected positions on **19,356 of 19,356 held-out chunks**, even though the inverse check passed. ActMatch matched the manual targets exactly on three tasks. It refused two other tasks due to weak evidence or a large offset. [Experiment, failures and competing methods](docs/training-evaluation.md)
 
-[Download the demo ZIP](https://github.com/sige0002/actmatch/raw/main/docs/demo.zip), extract `demo.html` and open it in a browser. The synthetic example needs no Python installation.
+## Try it in one command
 
-With `uv` installed, run this from an empty folder.
+```sh
+uvx --from git+https://github.com/sige0002/actmatch.git actmatch demo --training --out train-demo
+```
+
+Open `train-demo/report.html`, choose the right elbow and move the step slider. The reference stays at the start of the chunk while the command changes. The example writes a synthetic CSV, a reviewable `anchors.json` and `train.npz` with 2,940 complete 16-step chunks.
+
+[Download the offline demo ZIP](https://github.com/sige0002/actmatch/raw/main/docs/demo.zip) and open `training.html` to try the preview without Python.
+
+![Interactive signed projection of action 4 onto state column 8, with the resulting target and a raw prefix comparison.](docs/training.png)
+
+## Use your own recording
+
+Install from a checkout with `python -m pip install '.[parquet]'`. This example assumes 14 absolute joint commands with grippers at indices 6 and 13. Replace those indices for your robot. Omit `--absolute` to make every action relative.
+
+```sh
+actmatch map ./my_dataset --absolute 6,13 --review review.html --out anchors.json
+```
+
+Check the selected columns, signs and units against the recorder. Use `--angular` only when degree/radian conversion is a plausible convention. ActMatch never applies the fitted delay, arbitrary gain or offset to training observations.
+
+```sh
+actmatch apply ./my_dataset --map anchors.json --horizon 16 --stride 4 --out train.npz
+```
+
+```python
+import numpy as np
+
+with np.load("train.npz", allow_pickle=False) as data:
+    targets = data["targets"]  # [chunks, 16, actions]
+    anchors = data["anchors"][data["starts"]]  # [chunks, actions]
+    absolute_actions = targets + anchors[:, None, :]
+```
+
+The second command also accepts another recording with the same layout. Ambiguous links, conflicting names, changed signs and other failed checks block export with exit code 3. No chunk crosses an episode. The NPZ is a numerical companion to your dataset. Keep images, observations and source files in place. [Python API, LeRobot integration and refusal rules](docs/anchors.md)
+
+## Diagnose a converter regression
+
+The same ZIP includes `demo.html`, a second recording with planted faults. To generate it yourself, run the command below.
 
 ```sh
 uvx --from git+https://github.com/sige0002/actmatch.git actmatch demo --out demo
@@ -99,8 +136,8 @@ for row in audit.report["channels"]:
 
 The fit uses earlier episodes. The scanner checks the selected pair, sign and sample offset on later episodes. It tests observed values, one-step changes and, when sample periods vary enough, rates. A lag of +3 aligns the command at row `t` with the observation at `t+3`. Sampling, interpolation and the plant all affect this number.
 
-- **Public logs** · On four additional OpenArm, Mobile ALOHA and SO-101 tables with shuffled, rescaled and augmented observations, 38 of 44 channels matched the expected index and sign. Six were withheld. [Field tests](docs/field.md).
-- **Alternatives** · [ActionABI](https://github.com/Archerkattri/actionabi) scores supplied contracts and models equivalence sets. ActMatch directly searches rectangular arrays and pinpoints episodes to inspect. A tuned change-correlation baseline recovered more labels on our synthetic cases. [Measured strengths and losses](docs/benchmarks.md).
+- **Public logs** · On four OpenArm, Mobile ALOHA and SO-101 tables with shuffled, rescaled and augmented observations, 38 of 44 channels matched the expected index and sign. Six were withheld. [Field tests](docs/field.md).
+- **Alternatives** · [ActionABI](https://github.com/Archerkattri/actionabi) scores supplied contracts and models equivalence sets. ActMatch directly searches rectangular arrays and pinpoints episodes to inspect. A tuned change-correlation baseline recovered more labels on our synthetic cases. On recorded ALOHA layouts, level correlation tied our matching accuracy. The extra value comes from checking targets and refusing suspect exports. [Measured strengths and losses](docs/benchmarks.md).
 - **Limits** · An association does not establish command causality, hardware units, gripper meaning or safety. Unknown gain makes a velocity and a step proportional at fixed sample rate. Coupling, nonlinear controls and shared motion can hide the actual mapping. A matching index alone cannot validate replay. [Method and failure cases](docs/method.md).
 
 ActMatch runs locally, reads numerical data and never commands a robot. HTML embeds sampled traces. Review reports before sharing them.

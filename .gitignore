@@ -12,3 +12,8 @@ actmatch-report/
 *.parquet
 *.hdf5
 *.h5
+
+/train-demo/
+/anchors.json
+/train.npz
+/review.html
