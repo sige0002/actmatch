@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>ActMatch · Local audit</title>
+<style>
+:root{--ink:#162c36;--sub:#4d6368;--muted:#61777a;--line:#d9e1dc;--paper:#f1f4f0;--green:#007764;--warm:#be421d;--gold:#965500;--mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;--sans:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+html{font:15px/1.5 var(--sans);background:var(--paper);color:var(--ink);scroll-behavior:smooth}
+body,h1,h2,h3,p{margin:0}
+button,select,a{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #4365d8;outline-offset:2px}
+button{border:0;background:none}
+code,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{width:min(1376px,94vw);margin:auto}
+header{color:white;background:#112e38}
+.bar,.tools,.line,.plot-label,.summary,.tilehead,.legend,.brand{display:flex;align-items:center;gap:12px}
+.bar{padding:13px 0;justify-content:space-between}
+.brand{font-size:21px;font-weight:720;letter-spacing:-1px}
+.brand svg{width:33px;height:30px}
+.filename{color:#d1e3e0;white-space:nowrap;text-overflow:ellipsis;max-width:45vw;overflow:hidden;font:13px var(--mono);border-left:1px solid #446168;padding-left:18px;margin-left:9px;letter-spacing:0}
+.tools{color:#c9dfd5;font:12px var(--mono)}
+.tools a{font:600 13px var(--sans);text-decoration:none;color:#baf3df;background:#1b4048;border:1px solid #51716f;border-radius:6px;padding:7px 13px}
+.tools a:hover{background:#23645e}
+.summary{justify-content:space-between;gap:20px;flex-wrap:wrap;padding:27px 0}
+.eyebrow,.kicker{font:600 11px/1.45 var(--mono);letter-spacing:1.35px;text-transform:uppercase;color:var(--sub)}
+.eyebrow{color:var(--green);display:flex;align-items:center;gap:7px}
+.eyebrow:before{content:"";display:inline-block;width:8px;height:8px;background:currentColor;border-radius:50%}
+.eyebrow.issue{color:var(--warm)}
+h1{font-size:clamp(25px,2.3vw,36px);letter-spacing:-1.3px;font-weight:670;line-height:1.2;margin-top:6px}
+h2{font-size:19px;letter-spacing:-.52px;font-weight:680;line-height:1.32}
+h3{font-size:15px;font-weight:660;letter-spacing:-.15px}
+.counts{display:flex;gap:24px}
+.counts>div{border-left:1px solid #cad8d1;padding:0 0 0 19px}
+.counts strong{font-size:23px;font-family:var(--mono);letter-spacing:-1px;font-weight:500}
+.counts small{color:var(--sub);display:block;font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+article,.box{background:#fff;border:1px solid var(--line);border-radius:13px;padding:21px 23px;min-width:0;box-shadow:0 2px 3px #26382c05}
+.tilehead{justify-content:space-between;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.tilehead p,.small,.axis,.subline{color:var(--sub);font-size:13px}
+.subline{margin-top:5px}
+.legend{font-size:12px;color:var(--sub);gap:6px}
+.fade{width:53px;height:10px;display:inline-block;border-radius:3px;background:linear-gradient(90deg,#e9f2ef,#007764)}
+.scroll{max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#b6c7bf transparent}
+.grid{display:grid;align-items:center;gap:3px;grid-template-columns:minmax(115px,1fr) repeat(var(--s),minmax(22px,1fr));padding:2px 3px}
+.grid.head{position:sticky;top:0;background:white;z-index:2;padding-top:12px;margin-bottom:2px;font:11px var(--mono);color:var(--muted);min-height:30px}
+.grid.head span{text-align:center}
+.grid.head .first{text-align:left;padding-left:6px}
+.grid.row{width:100%;text-align:left;border-radius:6px;min-height:35px;padding-top:3px;padding-bottom:3px}
+.grid.row:hover{background:#f0f6f4}
+.grid.row[aria-pressed=true]{background:#e2f4ed;box-shadow:inset 0 0 0 1px #91bfaf}
+.grid.row.hot[aria-pressed=true]{background:#fff0e8;box-shadow:inset 0 0 0 1px #efae91}
+.aname{display:flex;align-items:center;gap:7px;padding:0 6px;font:12px var(--mono);white-space:nowrap;overflow:hidden}
+.aname>span{overflow:hidden;text-overflow:ellipsis}
+.aname b{color:var(--green);font-weight:700}
+.hot .aname b{color:var(--warm)}
+.cell{display:flex;align-items:center;justify-content:center;border-radius:4px;height:29px;font:700 14px var(--mono);color:white}
+.cell.winner{box-shadow:inset 0 0 0 2px #004837}
+.cell.doubt{box-shadow:inset 0 0 0 2px #a94817;background:#cc541e!important}
+.cell:focus,.cell:hover{box-shadow:inset 0 0 0 2px #263548}
+.note{font-size:12px;color:var(--sub);padding-top:10px;min-height:41px;overflow-wrap:anywhere}
+.mapping{border-top:1px solid var(--line);padding-top:15px;margin-top:8px}
+.mapping code{display:block;overflow-wrap:anywhere;font-size:15px;margin-top:8px;color:#106653;white-space:pre-wrap}
+.mapping p{font-size:12px;line-height:1.5;color:var(--sub);margin-top:6px}
+#axisTitle{overflow-wrap:anywhere}
+select{background:white;border:1px solid #bacac1;font:12px var(--mono);padding:6px 9px;border-radius:6px;max-width:100%}
+.reason{padding:9px 11px;background:#eaf7f1;border-radius:6px;font-size:13px;color:#205547;overflow-wrap:anywhere}
+.reason.alert{background:#fff0e9;color:#923614}
+.reason b{font-weight:700}
+.plot-label{justify-content:space-between;flex-wrap:wrap;margin:15px 0 2px;gap:5px}
+.plot-label .legend{gap:10px;flex-wrap:wrap}
+.key{display:inline-flex;align-items:center;gap:5px}
+.key:before{content:"";display:inline-block;background:var(--green);height:3px;width:14px;border-radius:3px}
+.key.predict:before{background:#d75722}
+#plot,#lagplot{display:block;width:100%;font:11px var(--mono)}
+svg text{font-family:var(--mono);fill:#54696a}
+.meters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 12px;gap:7px}
+.meters div{padding:8px 9px;background:#f4f7f5;border-radius:6px;min-width:0}
+.meters small{font-size:11px;display:block;color:var(--sub)}
+.meters strong{font:600 14px var(--mono);display:block;margin-top:4px;overflow-wrap:anywhere}
+.curve-title{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#near{font-size:12px;color:var(--sub);overflow-wrap:anywhere}
+.box{margin:16px 0}
+.timeline{display:grid;gap:4px;grid-template-columns:repeat(var(--n),minmax(20px,1fr));padding:7px 2px}
+.ep{background:#e9f3ec;border-radius:5px;display:flex;align-items:center;justify-content:center;min-height:36px;color:#26614c;position:relative;font:12px var(--mono);padding:4px 2px}
+.ep.bad{background:#ffe9db;color:#943b11;font-weight:bold}
+.ep:first-child{border-left:0}
+.ep[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+.ep:hover{filter:brightness(.94)}
+.ep span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep.split{border-left:3px solid #4f67aa}
+#traceMeta{overflow-wrap:anywhere}
+.findings{margin-top:12px;display:grid;gap:6px}
+.finding{display:grid;grid-template-columns:100px minmax(100px,1fr) minmax(100px,1.2fr) minmax(120px,1.9fr) auto;gap:16px;align-items:center;border-top:1px solid #e2e8e4;text-align:left;font-size:13px;padding:10px 5px;overflow-wrap:anywhere}
+.finding:hover{background:#fcf7f3}
+.finding b{font-weight:630;color:#9f4118}
+.finding .arrow{color:#317565}
+.finding .axis{font:12px var(--mono)}
+#extra{color:var(--warm);font-size:13px;margin-top:5px;overflow-wrap:anywhere}
+#more{padding:6px 10px;border:1px solid var(--line);font-size:13px;border-radius:6px}
+.details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
+.details p{font-size:13px;color:var(--sub);margin-top:5px}
+details summary{cursor:pointer;font-weight:640}
+details[open] summary{margin-bottom:15px}
+footer{padding:4px 0 24px;color:var(--muted);font:12px var(--mono)}
+@media(max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}.summary{gap:15px}.counts{gap:18px}.counts>div:first-child{padding-left:0;border:0}.tools span{display:none}.details{grid-template-columns:1fr;gap:14px}.plotWrap{max-width:690px;margin:auto}}
+@media(max-width:620px){.wrap{width:94vw}.brand{gap:6px;font-size:18px}.filename{font-size:11px;margin:0 0 0 3px;padding-left:8px;max-width:30vw}.tools a{font-size:12px;padding:5px 8px}.summary{padding:20px 4px}.counts strong{font-size:19px}.counts>div{padding-left:12px}.counts small{font-size:12px}.counts{gap:12px}article,.box{padding:16px 13px}.meters{grid-template-columns:1fr 1fr}.finding{grid-template-columns:1fr 1fr;gap:5px}.finding .arrow{display:none}.grid.row{min-height:39px}.aname{position:sticky;left:0;background:#f8fbfa;height:34px}.grid.row[aria-pressed=true] .aname{background:inherit}.plot-label .small{font-size:11px}.details{gap:12px}.cell{height:31px}.tilehead{gap:9px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 34 30" fill="none" aria-hidden="true"><path stroke="#6be2b4" stroke-width="3" d="M4 7h6c6 0 7 16 14 16h6"/><path stroke="#fff" stroke-width="3" d="M4 23h6c6 0 7-16 14-16h6"/><g fill="#6be2b4"><circle cx="4" cy="7" r="3.5"/><circle cx="30" cy="23" r="3.5"/></g><g fill="#fff"><circle cx="4" cy="23" r="3.5"/><circle cx="30" cy="7" r="3.5"/></g></svg>ActMatch<span id="source" class="filename"></span></div>
+<div class="tools"><span>OFFLINE REPORT</span><a id="download" download="report.json">Save JSON ↓</a></div>
+</div></header>
+<main class="wrap">
+<section class="summary">
+<div><span class="eyebrow" id="status"></span><h1 id="headline"></h1><p class="subline" id="byline"></p></div>
+<div class="counts" id="counts"></div>
+</section>
+<div class="layout">
+<article>
+<div class="tilehead"><div><h2>Channel map</h2><p>Choose an action to inspect its evidence.</p></div><div class="legend">0<span class="fade"></span>1 · fit score</div></div>
+<div class="scroll" style="max-height:445px"><div id="matrix"></div></div>
+<p class="note" id="hover"></p>
+<div class="mapping"><div class="kicker">State index per action</div><code id="map"></code>
+<p>+ / − shows the fitted sign. A question mark marks an unresolved channel. This is a diagnostic map for investigation.</p></div>
+</article>
+<article id="inspector">
+<div class="tilehead"><h2 id="axisTitle"></h2><select id="choose" aria-label="Episode or block"></select></div>
+<p class="reason" id="reason" aria-live="polite"></p>
+<div class="plotWrap">
+<div class="plot-label"><div class="legend"><span class="key">Observed</span><span class="key predict">Transformed action</span></div><span class="small" id="traceMeta"></span></div>
+<svg id="plot" viewBox="0 0 560 157" role="img" aria-label="Time series of transformed action over observed state"></svg>
+<div class="meters" id="meters"></div>
+<div class="curve-title"><h3>Alignment by sample offset</h3><span id="near"></span></div>
+<svg id="lagplot" viewBox="0 0 560 84" role="img" aria-label="Signed fit and held-out scores by lag"></svg>
+</div>
+</article></div>
+<section class="box">
+<div class="tilehead"><div><h2 id="epTitle">Episode review</h2><p id="split"></p></div><span class="small" id="findingCount"></span></div>
+<div class="scroll"><div id="timeline" class="timeline"></div></div>
+<p id="extra"></p><div class="findings" id="findings"></div><button hidden id="more">Show more</button>
+</section>
+<details class="box">
+<summary>Reading the evidence</summary>
+<div class="details">
+<div><h3>What does a link mean?</h3><p>Each log axis is tested against a value, a one-sample change and, with enough timing variation, a rate. The model is state statistic ≈ gain × action + offset. At a fixed period, step size and velocity differ by a constant scale and cannot be distinguished.</p></div>
+<div><h3>How certain is the alignment?</h3><p>A lag of +3 pairs an action with the observation three samples later. Nearby lags within 0.003 fit score are listed as ties. Alignment includes logging and plant effects. It does not measure transport latency.</p></div>
+<div><h3>What should I check?</h3><p>Compare labels, scales, recording code and actuator logs. Transformed commands can be correlated with measurements without causing them. Even a consistent map cannot verify replay safety, units or gripper semantics.</p></div>
+</div>
+</details>
+<footer>ActMatch · sampled previews stay inside this file · JSON exports exclude raw plots</footer>
+</main>
+<script type="application/json" id="payload">/*ACTMATCH_DATA*/</script>
+<script>
+"use strict";
+const {report:r,traces}=JSON.parse(document.getElementById("payload").textContent);
+const el=id=>document.getElementById(id);
+const put=(id,text)=>{el(id).textContent=text};
+const node=(type,text,cls)=>{const v=document.createElement(type);if(cls)v.className=cls;if(text!==null)v.textContent=text;return v};
+const svgns="http://www.w3.org/2000/svg";
+function svg(parent,type,attrs,text){const v=document.createElementNS(svgns,type);for(const key of Object.keys(attrs))v.setAttribute(key,attrs[key]);if(text!==undefined)v.textContent=text;parent.append(v);return v}
+const line=(v,x1,y1,x2,y2,stroke,w=1)=>svg(v,"line",{x1,y1,x2,y2,stroke,"stroke-width":w});
+const num=(n,p=4)=>n===null?"—":Number(n.toPrecision(p)).toString();
+const signed=n=>n===null?"—":(n>0?"+":"")+num(n);
+const names={unexpected_state:"Unexpected index",reference_period:"Sampling period differs",
+ inactive:"No variation",exact_copy:"Exact copies",state_changed:"State changed",representation_changed:"Relation changed",alignment_changed:"Alignment changed",sign_changed:"Sign changed",gain_changed:"Gain changed",offset_changed:"Offset changed",poor_fit:"Large residual",unexplained:"Weak association",name_conflict:"Name conflict",ambiguous:"Competing channels",failed_holdout:"Failed held-out check",ambiguous_holdout:"Ambiguous on holdout",no_excitation:"No excitation",weak_fit:"Weak fit",state_leads_action:"State leads action",at_search_limit:"Search boundary",sign_lag_tie:"Sign and lag tied",time_gap:"Large timestamp gap",short_episodes:"Short episodes skipped",prefix_order:"Unexpected index",prefix_relation:"Unexpected relation",prefix_scale_or_offset:"Unexpected scale or offset",reference_state:"Reference map differs",reference_gain:"Reference gain differs",reference_offset:"Reference offset differs",reference_relation:"Reference relation differs",reference_alignment:"Reference alignment differs"
+};
+const explain=key=>names[key]??key.replaceAll("_"," ");
+const axs=r.channels, eps=[...r.fit,...r.test], events=[];
+
+const sName=j=>j===null?"unresolved":"S"+j+" · "+r.state_names[j];
+const indexedName=(names,i,prefix)=>names[i]===prefix+"["+i+"]"?"":names[i];
+axs.forEach((m,i)=>m.episodes.forEach((row,e)=>{for(const code of row.flags)events.push({i,e,code,row})}));
+events.sort((a,b)=>a.e-b.e||a.i-b.i);
+const badEps=new Set(events.map(ev=>ev.e)), unknown=axs.filter(m=>m.state===null).length;
+let selected=events[0]?.i??Math.max(0,axs.findIndex(m=>m.unresolved.length||m.flags.length)), episode=events[0]?.e??r.fit.length, limit=12;
+const noun=r.split==="blocks"?"block":"episode", plural=(n,word)=>n+" "+word+(n===1?"":"s");
+put("source",r.source);
+put("status",r.status==="consistent"?"Consistent in this log":r.status==="unresolved"?"Unresolved channels":"Review suggested");
+if(r.status!=="consistent")el("status").classList.add("issue");
+put("headline",badEps.size?"Review "+plural(badEps.size,noun)+" with unusual signals":unknown?plural(unknown,"action")+" need"+(unknown===1?"s":"")+" stronger evidence":"Mapped "+plural(axs.length,"action")+" to state channels");
+put("byline",(r.episode_limit?"First "+r.episode_limit+" episodes max · ":"")+r.rows.toLocaleString("en-US")+" rows · "+plural(eps.length,noun)+" · "+(r.median_period_s===null?"No time column":num(r.median_period_s*1000)+" ms median period")+" · ±"+r.max_lag+" samples");
+el("download").href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:"application/json"}));
+[[axs.length,"Actions"],[r.state_names.length,"States"],[(axs.length-unknown)+" / "+axs.length,"Resolved"]].forEach(([n,k])=>{
+ const div=node("div");div.append(node("strong",n),node("small",k));el("counts").append(div)
+});
+put("map","[ "+r.mapping.map(v=>v===null?"?":v).join(", ")+" ]");
+const matrix=el("matrix");matrix.style.setProperty("--s",r.state_names.length);
+matrix.style.minWidth=(129+25*r.state_names.length)+"px";
+const head=node("div",null,"grid head");head.append(node("span","Action / State","first"));
+r.state_names.forEach((s,j)=>{const title=node("span",j);title.title=s;head.append(title)});
+matrix.append(head);
+const buttons=[];
+function select(i,e,jump=false){
+ selected=i;episode=e;render();
+ if(jump||innerWidth<=980)el("inspector").scrollIntoView({block:"nearest"});
+}
+axs.forEach((m,i)=>{
+ const btn=node("button",null,"grid row"+(m.flags.length||m.unresolved.length?" hot":""));
+ btn.setAttribute("aria-label","A"+i+" "+r.action_names[i]);
+ const label=node("span",null,"aname");label.append(node("b","A"+i),node("span",indexedName(r.action_names,i,"action")));label.title=r.action_names[i];btn.append(label);
+ r.pair_scores[i].forEach((v,j)=>{
+   const chosen=m.candidate_state===j;
+   const cell=node("span",chosen?(m.state===null?"?":m.gain<0?"−":"+"):"","cell"+(chosen?(m.state===null?" doubt":" winner"):""));
+   const fade=Math.pow(v,1.7);
+   cell.style.backgroundColor="rgb("+[233-230*fade,243-124*fade,240-140*fade].map(Math.round).join(",")+")";
+   cell.title="A"+i+" × "+sName(j)+" · strongest fit "+num(v,4);
+   cell.onmouseenter=()=>put("hover",cell.title);
+   cell.onmouseleave=()=>resetHover();
+   btn.append(cell)
+ });
+ btn.onclick=()=>select(i,events.find(ev=>ev.i===i)?.e??r.fit.length);
+ matrix.append(btn);buttons.push(btn)
+});
+const timeline=el("timeline");timeline.style.setProperty("--n",eps.length);
+const items=[];
+eps.forEach((label,k)=>{
+ const option=node("option",(k<r.fit.length?"Fit ":"Test ")+label+(badEps.has(k)?" •":""));option.value=k;el("choose").append(option);
+ const btn=node("button",null,"ep"+(badEps.has(k)?" bad":"")+(k===r.fit.length?" split":""));
+ btn.append(node("span",label));btn.title=option.textContent;
+ btn.onclick=()=>select(events.find(ev=>ev.e===k)?.i??selected,k,true);
+ timeline.append(btn);items.push(btn)
+});
+el("choose").onchange=()=>select(selected,Number(el("choose").value));
+put("epTitle",r.split==="blocks"?"Time block review":"Episode review");
+put("split",r.fit.length+" for fitting, "+r.test.length+" held out. Blue marks the start of the test set.");
+put("findingCount",plural(events.length,"flag")+" across "+plural(badEps.size,noun));
+const globalNotes=r.flags.map(explain);
+if(r.skipped.length)globalNotes.push(r.skipped.length+" skipped");
+put("extra",globalNotes.join(" · "));
+function localText(row){
+ return row?.local?sName(row.local.state)+" ("+signed(row.local.lag)+" samples)":"No clear local fit"
+}
+function findings(){
+ const target=el("findings");target.replaceChildren();
+ for(const ev of events.slice(0,limit)){
+  const button=node("button",null,"finding");
+  button.append(node("span",(noun==="episode"?"Ep. ":"")+eps[ev.e],"mono"),node("b",explain(ev.code)),node("span","A"+ev.i+" · "+r.action_names[ev.i],"axis"),node("span",localText(ev.row)),node("span","Inspect ↗","arrow"));
+  button.onclick=()=>select(ev.i,ev.e,true);target.append(button)
+ }
+ el("more").hidden=limit>=events.length
+}
+el("more").onclick=()=>{limit+=50;findings()};
+function resetHover(){
+ const m=axs[selected];
+ put("hover","A"+selected+" · "+r.action_names[selected]+"   →   "+(m.state===null?"candidate ":"")+sName(m.candidate_state)+" · "+(m.relation??"no fit"))
+}
+function plot(m){
+ const p=traces[selected]?.[episode],v=el("plot");v.replaceChildren();
+ if(!p){svg(v,"text",{x:280,y:70,"text-anchor":"middle"},m.candidate_state===null?"Insufficient signal for a fit":"No sampled preview for this "+noun);
+ svg(v,"text",{x:280,y:93,"text-anchor":"middle"},"See the tabulated evidence below.");return}
+ const series=[p.observed,p.predicted],lo=Math.min(...series.flat()),hi=Math.max(...series.flat()),pad=(hi-lo)*.06||.01;
+ const x=i=>63+488*(p.samples[i]-p.samples[0])/(p.samples.at(-1)-p.samples[0]||1);
+ const y=a=>127-115*(a-lo+pad)/(hi-lo+2*pad);
+ for(let k=0;k<4;k++){
+  const z=lo+(hi-lo)*k/3;
+  line(v,63,y(z),551,y(z),"#dce6e1");
+  svg(v,"text",{x:54,y:y(z)+4,"text-anchor":"end"},num(z,3))
+ }
+ for(const j of [0,1,2,3,4]){
+    const ix=Math.round((p.samples.length-1)*j/4);
+    svg(v,"text",{x:x(ix),y:148,"text-anchor":j===4?"end":j===0?"start":"middle"},p.samples[ix])
+ }
+ series.forEach((s,k)=>svg(v,"polyline",{points:s.map((z,i)=>x(i)+","+y(z)).join(" "),stroke:k?"#d75722":"#007764","stroke-width":k?2.3:3.1,"stroke-linejoin":"round","stroke-linecap":"round","stroke-dasharray":k?"5 3":"none",fill:"none"}));
+}
+function lagPlot(m){
+ const v=el("lagplot");v.replaceChildren();const n=m.fit_curve.length;
+ const show=(y)=>8+(1-y)*24;
+ const x=i=>n>1?50+491*i/(n-1):294;
+ for(const tick of [-1,0,1]){
+    line(v,50,show(tick),541,show(tick),"#dce6e1");
+    svg(v,"text",{x:38,y:show(tick)+4,"text-anchor":"end"},tick)
+ }
+ const hop=Math.max(1,Math.ceil(n/17));
+ for(let i=0;i<n;i+=hop)svg(v,"text",{x:x(i),y:75,"text-anchor":"middle"},i-r.max_lag);
+ if(m.lag!==null)line(v,x(m.lag+r.max_lag),3,x(m.lag+r.max_lag),58,"#264b59",1.5);
+ [m.fit_curve,m.test_curve].forEach((curve,j)=>{
+  const color=j?"#2358bc":"#007764";
+  svg(v,"polyline",{points:curve.map((s,i)=>x(i)+","+show(s)).join(" "),fill:"none",stroke:color,"stroke-width":2.1,"stroke-dasharray":j?"4 3":"none"});
+  curve.forEach((s,i)=>{
+   const circ=svg(v,"circle",{cx:x(i),cy:show(s),r:n>50?1:2.5,fill:color});
+   svg(circ,"title",{},(j?"Test":"Fit")+" · lag "+(i-r.max_lag)+" · "+num(s))
+  })
+ })
+}
+function render(){
+ const m=axs[selected],e=m.episodes[episode];
+ buttons.forEach((btn,i)=>btn.setAttribute("aria-pressed",i===selected));
+ items.forEach((btn,k)=>btn.setAttribute("aria-pressed",k===episode));el("choose").value=episode;
+ put("axisTitle","A"+selected+" → "+(m.candidate_state===null?"?":"S"+m.candidate_state)+(m.state===null?" · uncertain":"")+" · "+(m.relation??"no fit"));
+ const note=el("reason"),problems=[...new Set([...(e?.flags??[]),...m.unresolved,...m.flags.filter(k=>!m.episodes.some(v=>v.flags.includes(k)))])];
+ note.classList.toggle("alert",problems.length>0);
+ note.replaceChildren(node("b",problems.map(explain).join(" · ")||"Link holds in this "+noun));
+ const extra=e?.flags.includes("state_changed")?"Best local match is "+localText(e):
+  e?.flags.includes("exact_copy")?"Signals are identical. Verify which one was measured.":
+  e?.flags.includes("sign_changed")?"Check the sign for this episode before replay.":
+  e?.flags.includes("gain_changed")?"Local gain "+signed(e.gain)+" differs from the fit.":
+  m.state===null?"No state index is released for this action.":
+  "Test score "+signed(m.test_score)+(m.ratio_hint?" · gain magnitude "+m.ratio_hint:"");
+ note.append(document.createTextNode(" · "+extra));
+ put("traceMeta","sample index · "+(e?e.split:"no match"));
+ const metrics=el("meters");metrics.replaceChildren();
+ [[signed(m.gain),"Gain"],[signed(m.bias),"Offset"],[signed(m.lag),"Lag, samples"],[num(e?.nrmse??null,3),"Local NRMSE"]].forEach(([value,key])=>{
+   const card=node("div");card.append(node("small",key),node("strong",value));metrics.append(card)
+ });
+ const ties=m.near_lags.length<=7?m.near_lags.map(signed).join(", "):m.near_lags.length+" offsets";
+ put("near","Fit solid · test dashed"+(ties?" · near "+ties:""));
+ resetHover();plot(m);lagPlot(m)
+}
+findings();render();
+</script>
+</body></html>

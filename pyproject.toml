@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "actmatch"
+version = "0.1.0"
+description = "Find which robot action tracks which state channel, and which episodes disagree."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["robotics", "lerobot", "imitation-learning", "teleoperation", "data-quality"]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "threadpoolctl>=3.1"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=14"]
+hdf5 = ["h5py>=3.9"]
+dev = ["pyarrow>=14", "h5py>=3.9", "pytest>=8", "ruff>=0.10", "build>=1"]
+
+[project.scripts]
+actmatch = "actmatch.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/actmatch"]
