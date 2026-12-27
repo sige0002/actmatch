@@ -8,7 +8,7 @@ On a [real ALOHA coffee log](docs/benchmarks.md) with 14 actions and 28 interlea
 
 ## See a left/right swap in one command
 
-[Download the offline demo](https://github.com/sige0002/actmatch/raw/main/docs/demo.html) and open it in a browser. It uses synthetic data and needs no Python installation.
+[Download the demo ZIP](https://github.com/sige0002/actmatch/raw/main/docs/demo.zip), extract `demo.html` and open it in a browser. The synthetic example needs no Python installation.
 
 With `uv` installed, run this from an empty folder.
 
